@@ -393,12 +393,14 @@ std::vector<SarPoint> parabolicSar(const std::vector<Candle>& c, double step, do
 
     for (size_t i = 1; i < c.size(); i++) {
         double cur = i == 1 ? sar : sar + af * (ep - sar);
+        double hit = 0;
         bool rev = false;
         if (up) {
             // never above the lows of the two previous bars
             cur = std::min(cur, c[i - 1].low);
             if (i >= 2) cur = std::min(cur, c[i - 2].low);
             if (c[i].low < cur) {  // stop hit: flip to short at the prior extreme
+                hit = cur;
                 rev = true;
                 up = false;
                 cur = std::max(ep, c[i].high);
@@ -412,6 +414,7 @@ std::vector<SarPoint> parabolicSar(const std::vector<Candle>& c, double step, do
             cur = std::max(cur, c[i - 1].high);
             if (i >= 2) cur = std::max(cur, c[i - 2].high);
             if (c[i].high > cur) {
+                hit = cur;
                 rev = true;
                 up = true;
                 cur = std::min(ep, c[i].low);
@@ -423,7 +426,61 @@ std::vector<SarPoint> parabolicSar(const std::vector<Candle>& c, double step, do
             }
         }
         sar = cur;
-        out[i] = {sar, up, rev, true};
+        out[i] = {sar, up, rev, true, rev ? hit : sar};
+    }
+    return out;
+}
+
+std::vector<SarPoint> sarOnBars(const std::vector<Candle>& bars, Interval barsIv,
+                                const std::vector<Candle>& daily, Interval sarIv,
+                                double step, double maxStep) {
+    if (sarIv == barsIv) return parabolicSar(bars, step, maxStep);
+    std::vector<Candle> src = resample(daily, sarIv);
+    std::vector<SarPoint> ss = parabolicSar(src, step, maxStep);
+    std::vector<SarPoint> out(bars.size());
+    if (src.empty()) return out;
+    size_t j = 0;
+
+    if (sarIv > barsIv) {
+        // coarser SAR: expand each SAR bar over the bars it contains
+        bool hit = false;  // the reversal of SAR bar j already happened
+        for (size_t i = 0; i < bars.size(); i++) {
+            size_t prev = j;
+            while (j + 1 < src.size() && src[j + 1].date <= bars[i].date) j++;
+            if (j != prev) hit = false;
+            const SarPoint& p = ss[j];
+            if (!p.valid || src[j].date > bars[i].date) continue;
+            if (!p.reversal || hit) {
+                out[i] = {p.sar, p.up, false, true, p.sar};
+                continue;
+            }
+            // the old trend runs until a bar breaches the stop that was hit
+            bool crosses = p.up ? bars[i].high > p.stop : bars[i].low < p.stop;
+            if (crosses) {
+                hit = true;
+                out[i] = {p.sar, p.up, true, true, p.stop};
+            } else {
+                out[i] = {p.stop, !p.up, false, true, p.stop};
+            }
+        }
+        return out;
+    }
+
+    // finer SAR: each bar takes the state at the close of its last sub-bar
+    for (size_t i = 0; i < bars.size(); i++) {
+        const std::string* next = i + 1 < bars.size() ? &bars[i + 1].date : nullptr;
+        while (j < src.size() && src[j].date < bars[i].date) j++;  // skip gaps
+        size_t j0 = j;
+        while (j < src.size() && (!next || src[j].date < *next)) j++;
+        if (j == j0) continue;  // no sub-bars (should not happen)
+        SarPoint p = ss[j - 1];
+        if (!p.valid) continue;
+        bool anyRev = false;
+        for (size_t k = j0; k < j; k++) anyRev |= ss[k].reversal;
+        bool prevValid = j0 > 0 && ss[j0 - 1].valid;
+        p.reversal = prevValid ? ss[j0 - 1].up != p.up : anyRev;
+        p.stop = p.sar;
+        out[i] = p;
     }
     return out;
 }

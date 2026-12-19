@@ -106,6 +106,48 @@ static void testResample() {
     check(firstIndexFrom(d, "2027-01-01") == 4, "past the end");
 }
 
+static void testSarOnBars() {
+    // two weeks of daily bars: a strong rise, then a crash on the Wednesday
+    // of the third week that breaks the weekly stop
+    std::vector<Candle> d = {
+        bar("2026-09-28", 101, 99, 100),  bar("2026-09-29", 103, 100, 102),
+        bar("2026-10-02", 106, 103, 105),                                     // week 1
+        bar("2026-10-05", 110, 105, 109), bar("2026-10-09", 115, 108, 114),  // week 2
+        bar("2026-10-12", 116, 112, 113), bar("2026-10-13", 114, 110, 111),
+        bar("2026-10-14", 105, 90, 92),   bar("2026-10-16", 95, 88, 90),     // week 3
+    };
+    auto w = resample(d, Interval::Weekly);
+    auto ws = parabolicSar(w);
+    check(ws[2].reversal && !ws[2].up, "weekly: week 3 reverses down");
+    checkNear(ws[2].stop, 99, "weekly: stop hit = week-1 low");
+    checkNear(ws[1].stop, ws[1].sar, "stop == sar off reversals");
+
+    // same interval: identical to the plain SAR
+    auto same = sarOnBars(w, Interval::Weekly, d, Interval::Weekly);
+    check(same.size() == ws.size() && same[2].sar == ws[2].sar, "same interval");
+
+    // weekly SAR on daily bars
+    auto s = sarOnBars(d, Interval::Daily, d, Interval::Weekly);
+    check(s.size() == d.size(), "one point per daily bar");
+    check(!s[0].valid && !s[2].valid, "no SAR during the first week");
+    check(s[3].valid && s[4].valid && s[3].sar == ws[1].sar && s[4].sar == ws[1].sar,
+          "week 2 days carry the week-2 stop");
+    check(s[5].up && !s[5].reversal && s[6].up && !s[6].reversal,
+          "week 3 before the break keeps the uptrend");
+    checkNear(s[5].sar, 99, "week 3 before the break: stop that will be hit");
+    check(s[7].reversal && !s[7].up, "reversal on the day the low breaks the stop");
+    checkNear(s[7].sar, ws[2].sar, "new downtrend SAR from the break");
+    check(!s[8].reversal && !s[8].up && s[8].sar == ws[2].sar, "after the break: down");
+
+    // daily SAR on weekly bars: the SAR at each week's last day
+    auto ds = parabolicSar(d);
+    auto m = sarOnBars(w, Interval::Weekly, d, Interval::Daily);
+    check(m.size() == w.size(), "one point per weekly bar");
+    check(m[0].sar == ds[2].sar && m[1].sar == ds[4].sar && m[2].sar == ds[8].sar,
+          "weekly bar takes its last day's SAR");
+    check(m[2].reversal && !m[2].up && !m[1].reversal, "reversal on the week it flips");
+}
+
 static void testConvertToEur() {
     std::vector<Candle> usd = {
         {"2026-09-30", 2.0, 4.0, 2.0, 3.0},  // before any FX bar -> first rate
@@ -167,6 +209,7 @@ int main() {
     testSarHandComputed();
     testSarTrendFollowing();
     testResample();
+    testSarOnBars();
     testConvertToEur();
     testParseYahoo();
     testCsvRoundTrip();

@@ -83,7 +83,8 @@ void recompute(App& a) {
     a.eur = a.currency == 1 && !a.fx.empty();
     a.dailyView = a.eur ? convertToEur(a.daily, a.fx) : a.daily;
     a.bars = resample(a.dailyView, a.effInterval);
-    a.sar = parabolicSar(a.bars, a.sarStep, a.sarMax);
+    a.sarInterval = a.sarBasis == 0 ? a.effInterval : (Interval)(a.sarBasis - 1);
+    a.sar = sarOnBars(a.bars, a.effInterval, a.dailyView, a.sarInterval, a.sarStep, a.sarMax);
     a.first = 0;
     if (a.bars.size() >= 2) {
         a.first = firstIndexFrom(a.bars, addMonths(a.daily.back().date, -p.months));
@@ -196,7 +197,7 @@ static void sidePanel(App& a) {
     ImGui::TextUnformatted("Parabolic SAR");
     ImGui::PopFont();
     const char* ivName[] = {"diario", "semanal", "mensual"};
-    ImGui::TextColored(C_DIM, "%s  ·  paso %.3f  ·  máx %.2f", ivName[(int)a.effInterval],
+    ImGui::TextColored(C_DIM, "%s  ·  paso %.3f  ·  máx %.2f", ivName[(int)a.sarInterval],
                        a.sarStep, a.sarMax);
     const SarPoint& s = a.sar[last];
     int since = last;
@@ -281,7 +282,7 @@ void drawUI(App& a) {
                      ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
                      ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus);
 
-    // keyboard: 1-6 period, R refresh, E currency, Esc reset zoom
+    // keyboard: 1-6 period, R refresh, E currency, S SAR timeframe, Esc reset zoom
     if (!ImGui::GetIO().WantTextInput && !ImGui::IsAnyItemActive()) {
         for (int i = 0; i < kNumPeriods; i++)
             if (ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_1 + i), false) && a.period != i) {
@@ -292,6 +293,10 @@ void drawUI(App& a) {
         if (ImGui::IsKeyPressed(ImGuiKey_R, false)) startFetch(a);
         if (ImGui::IsKeyPressed(ImGuiKey_E, false)) {
             a.currency ^= 1;
+            a.dirty = true;
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_S, false)) {  // cycles velas -> diario -> semanal
+            a.sarBasis = (a.sarBasis + 1) % 3;
             a.dirty = true;
         }
         if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) resetZoom(a);
@@ -382,7 +387,17 @@ void drawUI(App& a) {
     ImGui::SetNextItemWidth(110);
     ImGui::Combo("##style", &a.style, "Auto\0Velas\0Línea\0");
     ImGui::SameLine(0, 18);
-    ImGui::TextColored(C_DIM, "SAR paso");
+    ImGui::TextColored(C_DIM, "SAR");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(100);
+    if (ImGui::Combo("##sarbasis", &a.sarBasis, "Velas\0Diario\0Semanal\0")) a.dirty = true;
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Temporalidad del SAR (S): la de las velas, diaria o semanal.\n"
+                          "Semanal sobre velas diarias: el stop de cada semana; el giro se\n"
+                          "marca el día en que el precio lo rompe.\n"
+                          "Diario sobre velas semanales/mensuales: el SAR al cierre de cada vela.");
+    ImGui::SameLine();
+    ImGui::TextColored(C_DIM, "paso");
     ImGui::SameLine();
     ImGui::SetNextItemWidth(80);
     if (ImGui::DragFloat("##step", &a.sarStep, 0.001f, 0.001f, 0.2f, "%.3f",

@@ -62,9 +62,23 @@ struct SarPoint {
     bool up = true;        // trend: true = long (SAR below price)
     bool reversal = false; // the trend flipped on this bar
     bool valid = false;    // false for the first bar (no SAR yet)
+    double stop = 0;       // level in force during the bar: equals sar, except
+                           // on a reversal bar, where it is the stop that was hit
 };
 
 // step: acceleration factor start and increment (classic 0.02);
 // maxStep: acceleration cap (classic 0.20)
 std::vector<SarPoint> parabolicSar(const std::vector<Candle>& c, double step = 0.02,
                                    double maxStep = 0.2);
+
+// Parabolic SAR computed on `sarIv` bars (resampled from `daily`) and mapped
+// onto `bars`, which must be resample(daily, barsIv); one point per bar.
+// - same interval: plain parabolicSar(bars).
+// - coarser SAR (weekly SAR on daily bars): every bar carries the stop of the
+//   SAR bar it falls in; in a reversal week the bars before the one that
+//   breaches the stop keep the old trend, and that bar is the reversal.
+// - finer SAR (daily SAR on weekly bars): every bar carries the SAR of its
+//   last sub-bar; it is a reversal when the trend differs from the previous bar's.
+std::vector<SarPoint> sarOnBars(const std::vector<Candle>& bars, Interval barsIv,
+                                const std::vector<Candle>& daily, Interval sarIv,
+                                double step = 0.02, double maxStep = 0.2);

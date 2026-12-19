@@ -66,6 +66,7 @@ struct App {
     int interval = 0;   // 0 auto, 1 daily, 2 weekly, 3 monthly
     int style = 0;      // 0 auto, 1 candles, 2 line
     float sarStep = 0.02f, sarMax = 0.20f;
+    int sarBasis = 0;   // SAR timeframe: 0 same as the candles, 1 daily, 2 weekly
     int currency = 0;   // 0 USD, 1 EUR
     // zoom/pan: visible window as dates, so it survives data refreshes and
     // interval changes; zoomFrom empty = whole period, zoomTo empty = up to
@@ -76,6 +77,7 @@ struct App {
     // derived from the above (rebuilt by recompute when dirty)
     bool dirty = true;
     Interval effInterval = Interval::Daily;
+    Interval sarInterval = Interval::Daily;  // timeframe the SAR is computed on
     bool eur = false;              // prices below are in EUR
     std::vector<Candle> dailyView; // daily history in the displayed currency
     std::vector<Candle> bars;      // full history at effInterval

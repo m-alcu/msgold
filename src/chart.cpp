@@ -184,6 +184,12 @@ void drawChart(App& a) {
         item(candles ? cUp : cGold, candles ? "Precio (velas)" : "Precio (cierre)", false);
         item(cUp, "SAR alcista", true);
         item(cDown, "SAR bajista", true);
+        if (a.sarInterval != a.effInterval) {
+            const char* sarName[] = {"SAR diario", "SAR semanal", "SAR mensual"};
+            const char* t = sarName[(int)a.sarInterval];
+            dl->AddText(ImVec2(x, y), cDim, t);
+            x += ImGui::CalcTextSize(t).x + 22;
+        }
         dl->AddText(ImVec2(x, y), cDim, ivName[(int)a.effInterval]);
         x += ImGui::CalcTextSize(ivName[(int)a.effInterval]).x + 22;
         char buf[64];

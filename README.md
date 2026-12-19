@@ -18,6 +18,11 @@ instalada (si no, la fuente integrada de ImGui).
   0,02 / 0,20; *Reset* los restaura). El SAR se calcula sobre todo el
   histórico descargado, así que en el borde izquierdo del periodo ya está
   estabilizado, igual que en una plataforma de trading.
+- **Temporalidad del SAR** (selector *SAR* o tecla `S`): *Velas* (la misma
+  que las velas), *Diario* o *Semanal*, independiente de las velas. Un SAR
+  semanal sobre velas diarias muestra el stop de cada semana y marca el giro
+  el día en que el precio lo rompe; un SAR diario sobre velas semanales o
+  mensuales muestra el valor del SAR al cierre de cada vela.
 - **Velas**: *Auto* (semanales para 5 y 10 años, diarias para el resto),
   diarias, semanales o mensuales. Las semanales/mensuales se agregan
   localmente a partir de los datos diarios.
