@@ -52,8 +52,7 @@ struct FetchResult {
 
 struct App {
     std::string symbol = "GC=F";       // COMEX gold futures on Yahoo Finance
-    std::string cachePath = "msgold.csv";
-    std::string fxCachePath = "msgold_eurusd.csv";
+    std::string dbPath = "msgold.db";  // SQLite cache: candles per symbol
     int refreshMinutes = 15;           // automatic re-download; 0 disables
     std::vector<Candle> daily;         // full daily history in USD, oldest first
     std::vector<Candle> fx;            // EUR/USD daily history (for the EUR view)

@@ -1,6 +1,7 @@
 #pragma once
-// Domain layer: price history, download, cache and the Parabolic SAR.
+// Domain layer: price history, download and the Parabolic SAR.
 // No SDL / ImGui here, so it can be unit tested on its own.
+// Persistence lives in store.h (SQLite).
 #include <string>
 #include <vector>
 
@@ -35,10 +36,6 @@ std::vector<Candle> parseYahooChart(const std::string& json, std::string* error)
 // futures) from Yahoo Finance's public chart endpoint through the system
 // `curl` binary. Blocking: call it from a worker thread.
 std::vector<Candle> fetchHistory(const std::string& symbol, int years, std::string* error);
-
-// plain CSV cache: date,open,high,low,close
-bool saveCsv(const std::string& path, const std::vector<Candle>& candles);
-std::vector<Candle> loadCsv(const std::string& path);
 
 // groups daily bars into weekly (Monday-based) or monthly bars
 std::vector<Candle> resample(const std::vector<Candle>& daily, Interval iv);

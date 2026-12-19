@@ -7,7 +7,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
-#include <fstream>
 #include <iterator>
 #include <memory>
 #ifdef _WIN32
@@ -283,42 +282,6 @@ std::vector<Candle> fetchHistory(const std::string& rawSymbol, int years, std::s
     std::string cmd = std::string("curl -s -L --max-time 25 -A ") + q + "Mozilla/5.0" + q + " " +
                       q + url + q;
     return parseYahooChart(runCommand(cmd), error);
-}
-
-// ---- cache ---------------------------------------------------------------------
-bool saveCsv(const std::string& path, const std::vector<Candle>& candles) {
-    std::string tmp = path + ".tmp";
-    {
-        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-        if (!f) return false;
-        f << "date,open,high,low,close\n";
-        char buf[160];
-        for (const auto& k : candles) {
-            snprintf(buf, sizeof buf, "%s,%.4f,%.4f,%.4f,%.4f\n", k.date.c_str(), k.open, k.high,
-                     k.low, k.close);
-            f << buf;
-        }
-        if (!f) return false;
-    }
-    std::remove(path.c_str());
-    return std::rename(tmp.c_str(), path.c_str()) == 0;
-}
-
-std::vector<Candle> loadCsv(const std::string& path) {
-    std::vector<Candle> out;
-    std::ifstream f(path);
-    std::string line;
-    while (std::getline(f, line)) {
-        char date[16];
-        Candle k;
-        if (sscanf(line.c_str(), "%10[0-9-],%lf,%lf,%lf,%lf", date, &k.open, &k.high, &k.low,
-                   &k.close) != 5)
-            continue;  // header or junk
-        k.date = date;
-        if (dateToDays(k.date) < 0 || k.close <= 0) continue;
-        if (out.empty() || out.back().date < k.date) out.push_back(k);
-    }
-    return out;
 }
 
 // ---- resampling ------------------------------------------------------------------

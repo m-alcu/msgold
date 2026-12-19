@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include "store.h"
 #include "ui.h"
 
 ImFont* fBody = nullptr;
@@ -56,18 +57,18 @@ void pollFetch(App& a) {
     a.daily = std::move(r.candles);
     a.updatedAt = nowStr();
     a.dirty = true;
-    bool saved = saveCsv(a.cachePath, a.daily);
+    bool saved = saveCandles(a.dbPath, a.symbol, a.daily);
     // a failed EUR/USD download keeps the previous (cached) rates
     bool fxOk = !r.fx.empty();
     if (fxOk) {
         a.fx = std::move(r.fx);
-        saved &= saveCsv(a.fxCachePath, a.fx);
+        saved &= saveCandles(a.dbPath, kFxSymbol, a.fx);
     }
     std::string msg = "Descargados " + std::to_string(a.daily.size()) + " cierres diarios de " +
                       a.symbol + (fxOk ? " y " + std::string(kFxSymbol) : "") +
                       " (Yahoo Finance)";
     if (!fxOk) msg += "  -  EUR/USD no disponible: " + r.fxError;
-    if (!saved) msg += "  -  no se pudo guardar la caché";
+    if (!saved) msg += "  -  no se pudo guardar en la base de datos";
     setStatus(a, msg, !saved || !fxOk);
 }
 

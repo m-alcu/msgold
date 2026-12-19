@@ -2,7 +2,8 @@
 // SDL3 + Dear ImGui (SDL_Renderer backend), C++17.
 //
 // Layout of the sources:
-//   gold.h/.cpp  - domain: candles, Yahoo download, CSV cache, resampling, SAR
+//   gold.h/.cpp  - domain: candles, Yahoo download, resampling, SAR
+//   store.h/.cpp - SQLite persistence: candle history per symbol in msgold.db
 //   ui.h/.cpp    - app state, window shell, side panel, download handling
 //   chart.cpp    - the price + SAR chart
 //   main.cpp     - config, SDL init and the event/render loop
@@ -15,11 +16,11 @@
 #include "imgui.h"
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_sdlrenderer3.h"
+#include "store.h"
 #include "ui.h"
 
 // An optional config.ini in the working directory:
-//   data_root = ~/Documents      folder for the price caches (msgold.csv and
-//                                msgold_eurusd.csv)
+//   data_root = ~/Documents      folder for the database (msgold.db)
 //   symbol = GC=F                Yahoo Finance ticker to chart
 //   currency = USD               initial currency, USD or EUR
 //   refresh_minutes = 15         automatic re-download, 0 disables
@@ -47,8 +48,7 @@ static void loadConfig(App& a) {
                 if (home) val = home + val.substr(1);
             }
             if (val.back() != '/' && val.back() != '\\') val += '/';
-            a.cachePath = val + "msgold.csv";
-            a.fxCachePath = val + "msgold_eurusd.csv";
+            a.dbPath = val + "msgold.db";
         } else if (key == "symbol") {
             a.symbol = val;
         } else if (key == "currency") {
@@ -84,10 +84,19 @@ int main() {
 
     App a;
     loadConfig(a);
-    a.daily = loadCsv(a.cachePath);
-    a.fx = loadCsv(a.fxCachePath);
+    // one-time import of the old CSV caches, if this is the first run on SQLite
+    std::string dir = a.dbPath;
+    size_t slash = dir.find_last_of("/\\");
+    dir = slash == std::string::npos ? std::string() : dir.substr(0, slash + 1);
+    std::string migrated;
+    if (migrateLegacyCaches(a.dbPath, {{dir + "msgold.csv", a.symbol},
+                                       {dir + "msgold_eurusd.csv", kFxSymbol}},
+                            &migrated))
+        setStatus(a, migrated);
+    a.daily = loadCandles(a.dbPath, a.symbol);
+    a.fx = loadCandles(a.dbPath, kFxSymbol);
     if (!a.daily.empty())
-        setStatus(a, "Caché cargada (" + a.cachePath + "), último cierre " +
+        setStatus(a, "Caché cargada (" + a.dbPath + "), último cierre " +
                          fmtDateShort(a.daily.back().date) + ". Actualizando...");
 
     // debug hooks for headless screenshots:

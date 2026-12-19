@@ -62,9 +62,10 @@ La descarga usa el `curl` del sistema (incluido en Windows 10/11) en un hilo
 aparte, así que la interfaz no se bloquea. En Windows el proceso se lanza sin
 ventana de consola. El endpoint de Yahoo no es oficial y podría cambiar.
 
-- Al arrancar se cargan las cachés locales `msgold.csv` y `msgold_eurusd.csv`
-  (si existen) y se lanza una descarga en segundo plano. Si falla solo la del
-  EUR/USD, se conserva el tipo de cambio de la caché.
+- Al arrancar se carga la caché local SQLite `msgold.db` (si existe; las
+  antiguas cachés `msgold.csv` y `msgold_eurusd.csv` se importan
+  automáticamente la primera vez) y se lanza una descarga en segundo plano.
+  Si falla solo la del EUR/USD, se conserva el tipo de cambio de la caché.
 - *Actualizar* (o `R`) vuelve a descargar; además se refresca solo cada
   15 minutos mientras la aplicación está abierta.
 
@@ -87,8 +88,9 @@ cmake --build build -j
 ./build/msgold
 ```
 
-Tests unitarios de la capa de dominio (SAR, parseo de Yahoo, agregación
-semanal/mensual, conversión a EUR, fechas, caché CSV; sin SDL ni ImGui):
+Tests unitarios de la capa de dominio y la persistencia (SAR, parseo de
+Yahoo, agregación semanal/mensual, conversión a EUR, fechas, base de datos
+SQLite; sin SDL ni ImGui):
 
 ```sh
 ctest --test-dir build --output-on-failure
@@ -99,7 +101,7 @@ ctest --test-dir build --output-on-failure
 Un `config.ini` opcional en el directorio de trabajo:
 
 ```ini
-# carpeta donde se guardan las cachés (por defecto, el directorio de trabajo)
+# carpeta donde se guarda la base de datos (por defecto, el directorio de trabajo)
 data_root = ~/Documents
 # símbolo de Yahoo Finance a representar (por defecto GC=F)
 symbol = GC=F
@@ -116,16 +118,21 @@ existir; en Windows valen `C:\datos` y `C:/datos`.
 ## Estructura
 
 ```
-src/gold.h/.cpp   dominio: velas, descarga de Yahoo, caché CSV, agregación,
-                  conversión a EUR, SAR
+src/gold.h/.cpp   dominio: velas, descarga de Yahoo, agregación, conversión a
+                  EUR, SAR
+src/store.h/.cpp  persistencia SQLite: velas por símbolo en msgold.db e
+                  importación de las antiguas cachés CSV
 src/ui.h/.cpp     estado de la app, cabecera, controles, panel lateral, estilo
 src/chart.cpp     gráfico de precio + SAR (ImDrawList)
 src/main.cpp      config.ini, inicialización de SDL y bucle de eventos
-tests/            tests de la capa de dominio
+tests/            tests de la capa de dominio y del store
 ```
 
-`msgold.csv` y `msgold_eurusd.csv` son texto plano:
-`date,open,high,low,close`, una línea por sesión.
+Los datos se guardan en una base de datos SQLite (`msgold.db`, en la carpeta
+de `data_root` o en el directorio de trabajo): una tabla `candles` con una
+fila por símbolo y sesión (`symbol,date,open,high,low,close`). Las antiguas
+cachés `msgold.csv` y `msgold_eurusd.csv` se importan automáticamente si
+`msgold.db` aún no existe; los ficheros antiguos no se tocan.
 
 Para capturas sin interacción: `MSGOLD_SHOT=captura.png` guarda una captura y
 sale; `MSGOLD_PERIOD=0..5` elige el periodo, `MSGOLD_MOUSE=x,y` simula el

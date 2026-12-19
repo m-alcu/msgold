@@ -1,9 +1,11 @@
-// Unit tests for the domain layer (gold.h/gold.cpp). No SDL, no ImGui:
-// build with just these two files and run; exit code 0 means all checks pass.
+// Unit tests for the domain layer (gold.h/gold.cpp) and the SQLite store
+// (store.h/store.cpp). No SDL, no ImGui: build with just these files and run;
+// exit code 0 means all checks pass.
 #include <cmath>
 #include <cstdio>
 #include <string>
 #include "gold.h"
+#include "store.h"
 
 static int failed = 0;
 
@@ -192,15 +194,41 @@ static void testParseYahoo() {
     check(parseYahooChart("", &err).empty() && !err.empty(), "empty response is an error");
 }
 
-static void testCsvRoundTrip() {
-    std::vector<Candle> d = {{"2026-10-01", 1.5, 2.25, 1.0, 2.0}, {"2026-10-02", 2, 3, 1.5, 2.5}};
-    const char* path = "gold_tests_tmp.csv";
-    check(saveCsv(path, d), "csv saved");
-    auto r = loadCsv(path);
-    check(r.size() == 2 && r[1].date == "2026-10-02", "csv reloaded");
-    if (r.size() == 2) checkNear(r[0].high, 2.25, "csv keeps values");
-    std::remove(path);
-    check(loadCsv("does-not-exist.csv").empty(), "missing cache -> empty");
+static void testStore() {
+    const char* db = "gold_tests_tmp.db";
+    std::remove(db);
+    std::vector<Candle> d = {{"2026-10-01", 1.5, 2.25, 1.0, 2.0},
+                             {"2026-10-02", 2, 3, 1.5, 2.5}};
+    check(saveCandles(db, "GC=F", d), "candles saved");
+    auto r = loadCandles(db, "GC=F");
+    check(r.size() == 2 && r[1].date == "2026-10-02", "candles reloaded");
+    if (r.size() == 2) checkNear(r[0].high, 2.25, "db keeps values");
+    check(loadCandles(db, "OTHER").empty(), "other symbol -> empty");
+    check(saveCandles(db, "GC=F", {d[0]}), "resaved");
+    check(loadCandles(db, "GC=F").size() == 1, "save replaces the whole history");
+    check(loadCandles("does-not-exist.db", "GC=F").empty(), "missing db -> empty");
+
+    // one-time import of the old CSV cache
+    {
+        std::FILE* f = std::fopen("gold_tests_tmp.csv", "w");
+        std::fprintf(f,
+                     "date,open,high,low,close\n"
+                     "2026-09-30,1,2,0.5,1.5\n"
+                     "2026-10-01,1.5,2.25,1,2\n"
+                     "junk line\n");
+        std::fclose(f);
+        std::remove(db);
+        std::string summary;
+        check(migrateLegacyCaches(db, {{"gold_tests_tmp.csv", "GC=F"}}, &summary),
+              "legacy csv imported");
+        r = loadCandles(db, "GC=F");
+        check(r.size() == 2 && r[0].date == "2026-09-30", "legacy rows loaded, junk skipped");
+        if (r.size() == 2) checkNear(r[1].close, 2.0, "legacy values kept");
+        check(!migrateLegacyCaches(db, {{"gold_tests_tmp.csv", "GC=F"}}, &summary),
+              "existing db: no re-import");
+        std::remove("gold_tests_tmp.csv");
+    }
+    std::remove(db);
 }
 
 int main() {
@@ -212,7 +240,7 @@ int main() {
     testSarOnBars();
     testConvertToEur();
     testParseYahoo();
-    testCsvRoundTrip();
+    testStore();
     if (failed) {
         printf("%d check(s) failed\n", failed);
         return 1;
